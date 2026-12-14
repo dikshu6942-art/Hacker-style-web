@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SMS Command Center</title>
+<style>
+  :root {
+    --bg1: #0b0f1a; --bg2: #121a2e;
+    --glass: rgba(255,255,255,.06);
+    --border: rgba(255,255,255,.1);
+    --text: #e8ecf8; --muted: #8b93ab;
+    --accent: #7c5cff; --accent2: #22d3ee;
+    --ok: #34d399; --warn: #fbbf24;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--text);
+    font-family: Inter, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(1200px 600px at 10% -10%, #1d2a55 0%, transparent 60%),
+                radial-gradient(900px 500px at 110% 10%, #2a1b4d 0%, transparent 60%),
+                linear-gradient(160deg, var(--bg1), var(--bg2));
+    background-attachment: fixed;
+  }
+  /* floating orbs */
+  .orb { position: fixed; border-radius: 50%; filter: blur(70px); opacity: .35; z-index: 0; animation: float 14s ease-in-out infinite; }
+  .orb.a { width: 340px; height: 340px; background: var(--accent); top: -80px; left: -60px; }
+  .orb.b { width: 300px; height: 300px; background: var(--accent2); bottom: -100px; right: -60px; animation-delay: -6s; }
+  @keyframes float { 50% { transform: translate(40px, -30px) scale(1.08); } }
+
+  .wrap { position: relative; z-index: 1; max-width: 820px; margin: 0 auto; padding: 22px 16px 60px; }
+
+  /* header */
+  header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 42px; height: 42px; border-radius: 12px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    display: grid; place-items: center; font-size: 20px;
+    box-shadow: 0 8px 24px rgba(124,92,255,.4);
+  }
+  h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: .3px; }
+  .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .live-pill {
+    display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
+    background: var(--glass); border: 1px solid var(--border); font-size: 12px; color: var(--muted);
+  }
+  .live-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+  .live-pill.live .dot { background: var(--ok); box-shadow: 0 0 0 0 rgba(52,211,153,.6); animation: ping 1.8s infinite; }
+  .live-pill.live { color: var(--ok); }
+  @keyframes ping { 70% { box-shadow: 0 0 0 10px rgba(52,211,153,0); } 100% { box-shadow: 0 0 0 0 rgba(52,211,153,0); } }
+
+  /* stats */
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 22px 0; }
+  .stat {
+    background: var(--glass); border: 1px solid var(--border); border-radius: 16px;
+    padding: 14px; backdrop-filter: blur(14px); transition: transform .2s;
+  }
+  .stat:hover { transform: translateY(-3px); }
+  .stat .n { font-size: 24px; font-weight: 700; }
+  .stat .l { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  /* latest OTP hero */
+  .hero {
+    position: relative; overflow: hidden; border-radius: 22px; padding: 22px;
+    background: linear-gradient(135deg, rgba(124,92,255,.25), rgba(34,211,238,.15));
+    border: 1px solid rgba(255,255,255,.15); box-shadow: 0 20px 50px rgba(0,0,0,.35);
+    text-align: center; margin-bottom: 22px; min-height: 150px;
+  }
+  .hero::before {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,.12) 50%, transparent 70%);
+    transform: translateX(-100%); animation: shine 3.2s infinite;
+  }
+  @keyframes shine { to { transform: translateX(100%); } }
+  .hero .label { font-size: 12px; text-transform: uppercase; letter-spacing: 2px; color: var(--muted); }
+  .hero .code {
+    font-size: 44px; font-weight: 800; letter-spacing: 10px; margin: 10px 0 6px;
+    font-variant-numeric: tabular-nums;
+    background: linear-gradient(90deg, #fff, var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .hero .from { font-size: 13px; color: var(--muted); }
+  .hero .empty { color: var(--muted); font-size: 15px; padding: 14px 0; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px; border: 0; cursor: pointer;
+    padding: 9px 16px; border-radius: 12px; font-size: 13px; font-weight: 600; color: #fff;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    box-shadow: 0 8px 20px rgba(124,92,255,.35); transition: transform .15s, opacity .15s;
+  }
+  .btn:hover { transform: translateY(-1px); }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .5; cursor: wait; }
+  .btn.ghost { background: var(--glass); border: 1px solid var(--border); box-shadow: none; color: var(--text); }
+  .hero .btn { margin-top: 12px; }
+
+  /* toolbar */
+  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; align-items: center; }
+  .search {
+    flex: 1; min-width: 180px; padding: 10px 14px; border-radius: 12px;
+    background: var(--glass); border: 1px solid var(--border); color: var(--text); outline: none; font-size: 14px;
+  }
+  .search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(124,92,255,.25); }
+  .chip {
+    padding: 8px 14px; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--glass); color: var(--muted); font-size: 13px; cursor: pointer;
+  }
+  .chip.active { color: #fff; border-color: transparent; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+
+  /* message cards */
+  .card {
+    background: var(--glass); border: 1px solid var(--border); border-radius: 16px;
+    padding: 14px 16px; margin-bottom: 12px; backdrop-filter: blur(12px);
+    animation: enter .45s cubic-bezier(.2,.8,.2,1); transition: transform .2s, border-color .2s;
+  }
+  .card:hover { transform: translateY(-2px); border-color: rgba(124,92,255,.45); }
+  @keyframes enter { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .avatar {
+    width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0;
+    display: grid; place-items: center; font-weight: 700; color: #fff;
+    background: linear-gradient(135deg, #f472b6, var(--accent));
+  }
+  .meta { flex: 1; min-width: 0; }
+  .sender { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .time { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .body { margin-top: 10px; font-size: 14px; line-height: 1.55; color: #cfd6ea; white-space: pre-wrap; word-break: break-word; }
+  .chip-otp {
+    display: inline-flex; align-items: center; gap: 10px; margin-top: 10px; padding: 6px 8px 6px 12px;
+    border-radius: 10px; background: rgba(52,211,153,.12); border: 1px solid rgba(52,211,153,.35);
+    color: var(--ok); font-weight: 700; letter-spacing: 3px; font-variant-numeric: tabular-nums;
+  }
+  .chip-otp .btn { padding: 5px 10px; font-size: 11px; letter-spacing: 0; box-shadow: none; }
+  .empty-list { text-align: center; color: var(--muted); padding: 40px 0; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 20px); opacity: 0;
+    background: rgba(20,26,46,.95); border: 1px solid var(--border); padding: 11px 18px;
+    border-radius: 12px; font-size: 14px; transition: all .3s; z-index: 9; pointer-events: none;
+    box-shadow: 0 10px 30px rgba(0,0,0,.4);
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 560px) {
+    .stats { grid-template-columns: 1fr 1fr 1fr; }
+    .hero .code { font-size: 32px; letter-spacing: 6px; }
+  }
+</style>
+</head>
+<body>
+<div class="orb a"></div>
+<div class="orb b"></div>
+
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo">✦</div>
+      <div>
+        <h1>SMS Command Center</h1>
+        <div class="sub">Live inbox · OTP detector</div>
+      </div>
+    </div>
+    <div class="live-pill" id="pill"><span class="dot"></span><span id="statusText">starting…</span></div>
+  </header>
+
+  <section class="stats">
+    <div class="stat"><div class="n" id="statTotal">0</div><div class="l">Total SMS</div></div>
+    <div class="stat"><div class="n" id="statOtp">0</div><div class="l">OTPs</div></div>
+    <div class="stat"><div class="n" id="statSenders">0</div><div class="l">Senders</div></div>
+  </section>
+
+  <section class="hero" id="hero">
+    <div class="label">Latest OTP</div>
+    <div id="heroBody"><div class="empty">Abhi koi OTP nahi aaya</div></div>
+  </section>
+
+  <div class="toolbar">
+    <input class="search" id="search" placeholder="Search sender ya message…" />
+    <button class="chip active" data-filter="all">All</button>
+    <button class="chip" data-filter="otp">OTP</button>
+    <button class="btn ghost" id="refreshBtn">↻ Refresh</button>
+  </div>
+
+  <div id="list"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  // ===== CONFIG: sirf apni values =====
+  const SERVER = "https://dsyyplyg1i.apps.bot-hosting.cloud";
+  const API_KEY = "cb6f00e1cdce8379d35eda82d8221f22";
+  // ====================================
+
+  const messages = new Map();
+  let es = null;
+  let filter = "all";
+  let query = "";
+  const $ = (id) => document.getElementById(id);
+
+  function toast(text) {
+    const t = $("toast");
+    t.textContent = text;
+    t.classList.add("show");
+    clearTimeout(t._t);
+    t._t = setTimeout(() => t.classList.remove("show"), 1800);
+  }
+
+  function setStatus(live, text) {
+    $("pill").classList.toggle("live", live);
+    $("statusText").textContent = text;
+  }
+
+  // OTP: 4 se 8 digit ka number, jo message me ho
+  function findOtp(text) {
+    const m = (text || "").match(/\b\d{4,8}\b/);
+    return m ? m[0] : null;
+  }
+
+  function initial(sender) {
+    const s = (sender || "?").trim();
+    return s[0].toUpperCase();
+  }
+
+  function copy(text) {
+    navigator.clipboard.writeText(text).then(() => toast("Copied: " + text));
+  }
+
+  function renderStats(sorted) {
+    const otps = sorted.filter(m => findOtp(m.body)).length;
+    const senders = new Set(sorted.map(m => m.sender)).size;
+    $("statTotal").textContent = sorted.length;
+    $("statOtp").textContent = otps;
+    $("statSenders").textContent = senders;
+  }
+
+  function renderHero(sorted) {
+    const latestOtp = sorted.find(m => findOtp(m.body));
+    const box = $("heroBody");
+    if (!latestOtp) {
+      box.innerHTML = '<div class="empty">Abhi koi OTP nahi aaya</div>';
+      return;
+    }
+    const code = findOtp(latestOtp.body);
+    box.innerHTML = "";
+    const c = document.createElement("div");
+    c.className = "code";
+    c.textContent = code;
+    const f = document.createElement("div");
+    f.className = "from";
+    f.textContent = "from " + latestOtp.sender + " · " + new Date(latestOtp.received_at * 1000).toLocaleTimeString();
+    const b = document.createElement("button");
+    b.className = "btn";
+    b.textContent = "Copy OTP";
+    b.onclick = () => copy(code);
+    box.append(c, f, b);
+  }
+
+  function matches(m) {
+    if (filter === "otp" && !findOtp(m.body)) return false;
+    if (!query) return true;
+    const q = query.toLowerCase();
+    return (m.sender || "").toLowerCase().includes(q) || (m.body || "").toLowerCase().includes(q);
+  }
+
+  function render() {
+    const sorted = [...messages.values()].sort((a, b) => b.id - a.id);
+    renderStats(sorted);
+    renderHero(sorted);
+
+    const list = $("list");
+    list.innerHTML = "";
+    const shown = sorted.filter(matches);
+
+    if (shown.length === 0) {
+      list.innerHTML = '<div class="empty-list">Koi message nahi mila</div>';
+      return;
+    }
+
+    for (const m of shown) {
+      const card = document.createElement("div");
+      card.className = "card";
+
+      const row = document.createElement("div");
+      row.className = "row";
+      const av = document.createElement("div");
+      av.className = "avatar";
+      av.textContent = initial(m.sender);
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      const s = document.createElement("div");
+      s.className = "sender";
+      s.textContent = m.sender;
+      const t = document.createElement("div");
+      t.className = "time";
+      t.textContent = new Date(m.received_at * 1000).toLocaleString();
+      meta.append(s, t);
+      row.append(av, meta);
+
+      const body = document.createElement("div");
+      body.className = "body";
+      body.textContent = m.body;
+
+      card.append(row, body);
+
+      const otp = findOtp(m.body);
+      if (otp) {
+        const chip = document.createElement("div");
+        chip.className = "chip-otp";
+        const code = document.createElement("span");
+        code.textContent = otp;
+        const btn = document.createElement("button");
+        btn.className = "btn";
+        btn.textContent = "Copy";
+        btn.onclick = () => copy(otp);
+        chip.append(code, btn);
+        card.append(chip);
+      }
+
+      list.append(card);
+    }
+  }
+
+  function addMessage(m) {
+    if (messages.has(m.id)) return false;
+    messages.set(m.id, m);
+    return true;
+  }
+
+  async function loadHistory() {
+    const res = await fetch(`${SERVER}/sms?key=${API_KEY}&limit=100`);
+    if (!res.ok) throw new Error("Key galat hai ya server band (" + res.status + ")");
+    (await res.json()).forEach(addMessage);
+  }
+
+  function connectLive() {
+    if (es) es.close();
+    setStatus(false, "connecting…");
+    es = new EventSource(`${SERVER}/sms/live?key=${API_KEY}`);
+    es.addEventListener("connected", () => setStatus(true, "Live"));
+    es.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (addMessage(m)) {
+        render();
+        const otp = findOtp(m.body);
+        toast(otp ? "OTP aaya: " + otp : "Naya SMS: " + m.sender);
+      }
+    };
+    es.onerror = () => setStatus(false, "reconnecting…");
+  }
+
+  async function refresh() {
+    const btn = $("refreshBtn");
+    btn.disabled = true;
+    btn.textContent = "Syncing…";
+    try {
+      await loadHistory();
+      render();
+      connectLive();
+      toast("Synced");
+    } catch (err) {
+      setStatus(false, "error");
+      toast(err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "↻ Refresh";
+    }
+  }
+
+  // search + filter
+  $("search").addEventListener("input", (e) => { query = e.target.value.trim(); render(); });
+  document.querySelectorAll(".chip").forEach((chip) => {
+    chip.onclick = () => {
+      document.querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
+      chip.classList.add("active");
+      filter = chip.dataset.filter;
+      render();
+    };
+  });
+  $("refreshBtn").onclick = refresh;
+
+  refresh();
+</script>
+</body>
+</html>
