@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SMS Dashboard</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --card: #181b24;
+    --border: #262a36;
+    --text: #e6e8ee;
+    --muted: #8a90a2;
+    --accent: #4f8cff;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  header {
+    position: sticky; top: 0; z-index: 10;
+    background: rgba(15,17,23,.92);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 20px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .title { font-size: 18px; font-weight: 600; }
+  .status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--warn); }
+  .dot.live { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  button {
+    background: var(--accent); color: #fff; border: 0; border-radius: 8px;
+    padding: 9px 16px; font-size: 14px; font-weight: 500; cursor: pointer;
+  }
+  button:hover { opacity: .9; }
+  button.ghost { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+  main { max-width: 720px; margin: 0 auto; padding: 20px; }
+  .count { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
+  .msg {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px 16px; margin-bottom: 12px;
+    animation: slide .35s ease;
+  }
+  @keyframes slide { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .avatar {
+    width: 38px; height: 38px; border-radius: 50%;
+    background: var(--accent); color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 600; flex-shrink: 0;
+  }
+  .meta { flex: 1; min-width: 0; }
+  .sender { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .time { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .body { margin-top: 10px; white-space: pre-wrap; word-break: break-word; line-height: 1.5; color: #d3d7e2; }
+  .otp {
+    display: inline-flex; align-items: center; gap: 10px; margin-top: 10px;
+    background: rgba(34,197,94,.12); border: 1px solid rgba(34,197,94,.35);
+    color: var(--ok); padding: 6px 12px; border-radius: 8px;
+    font-family: monospace; font-size: 16px; letter-spacing: 1px;
+  }
+  .otp button { padding: 4px 10px; font-size: 12px; }
+  .empty { text-align: center; color: var(--muted); padding: 60px 0; }
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: #222636; border: 1px solid var(--border); padding: 10px 16px;
+    border-radius: 8px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="title">SMS Dashboard</div>
+    <div class="status"><span class="dot" id="dot"></span><span id="statusText">Connecting...</span></div>
+  </div>
+  <div style="display:flex; gap:8px">
+    <button class="ghost" id="clearBtn">Clear</button>
+    <button id="refreshBtn">Refresh</button>
+  </div>
+</header>
+
+<main>
+  <div class="count" id="count"></div>
+  <div id="list"></div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  // ====== CONFIG: yahan apni values daalo ======
+  const SERVER = "http://dsyyplyg1i.apps.bot-hosting.cloud";
+  const API_KEY = "cb6f00e1cdce8379d35eda82d8221f22";
+  // =============================================
+
+  const messages = new Map();   // id -> message
+  let es = null;
+
+  const $ = (id) => document.getElementById(id);
+
+  function toast(text) {
+    const t = $("toast");
+    t.textContent = text;
+    t.classList.add("show");
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => t.classList.remove("show"), 1600);
+  }
+
+  function setStatus(live, text) {
+    $("dot").classList.toggle("live", live);
+    $("statusText").textContent = text;
+  }
+
+  function findOtp(text) {
+    const m = text.match(/\b\d{4,8}\b/);
+    return m ? m[0] : null;
+  }
+
+  function render() {
+    const list = $("list");
+    list.innerHTML = "";
+    const sorted = [...messages.values()].sort((a, b) => b.id - a.id);
+
+    $("count").textContent = sorted.length + " message(s)";
+
+    if (sorted.length === 0) {
+      list.innerHTML = '<div class="empty">Abhi koi SMS nahi aaya. Naya SMS aate hi yahan dikhega.</div>';
+      return;
+    }
+
+    for (const m of sorted) {
+      const card = document.createElement("div");
+      card.className = "msg";
+
+      const row = document.createElement("div");
+      row.className = "row";
+
+      const avatar = document.createElement("div");
+      avatar.className = "avatar";
+      avatar.textContent = (m.sender || "?").replace(/\D/g, "").slice(-1) || (m.sender || "?")[0].toUpperCase();
+
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      const sender = document.createElement("div");
+      sender.className = "sender";
+      sender.textContent = m.sender;
+      const time = document.createElement("div");
+      time.className = "time";
+      time.textContent = new Date(m.received_at * 1000).toLocaleString();
+      meta.append(sender, time);
+
+      row.append(avatar, meta);
+      card.append(row);
+
+      const body = document.createElement("div");
+      body.className = "body";
+      body.textContent = m.body;
+      card.append(body);
+
+      const otp = findOtp(m.body || "");
+      if (otp) {
+        const box = document.createElement("div");
+        box.className = "otp";
+        const code = document.createElement("span");
+        code.textContent = otp;
+        const copy = document.createElement("button");
+        copy.textContent = "Copy";
+        copy.onclick = () => {
+          navigator.clipboard.writeText(otp);
+          toast("OTP copied: " + otp);
+        };
+        box.append(code, copy);
+        card.append(box);
+      }
+
+      list.append(card);
+    }
+  }
+
+  function addMessage(m) {
+    if (messages.has(m.id)) return false;
+    messages.set(m.id, m);
+    return true;
+  }
+
+  async function loadHistory() {
+    const res = await fetch(`${SERVER}/sms?key=${API_KEY}&limit=50`);
+    if (!res.ok) throw new Error("History load failed (" + res.status + ")");
+    const list = await res.json();
+    list.forEach(addMessage);
+  }
+
+  function connectLive() {
+    if (es) es.close();
+    setStatus(false, "Connecting...");
+
+    es = new EventSource(`${SERVER}/sms/live?key=${API_KEY}`);
+
+    es.addEventListener("connected", () => setStatus(true, "Live"));
+
+    es.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (addMessage(m)) {
+        render();
+        toast("Naya SMS from " + m.sender);
+      }
+    };
+
+    es.onerror = () => {
+      setStatus(false, "Reconnecting...");
+    };
+  }
+
+  async function refresh() {
+    const btn = $("refreshBtn");
+    btn.disabled = true;
+    btn.textContent = "Refreshing...";
+    try {
+      await loadHistory();
+      render();
+      connectLive();
+      toast("Refreshed");
+    } catch (err) {
+      setStatus(false, "Error");
+      toast(err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Refresh";
+    }
+  }
+
+  $("refreshBtn").onclick = refresh;
+  $("clearBtn").onclick = () => {
+    messages.clear();
+    render();
+    toast("Screen cleared (server se delete nahi hua)");
+  };
+
+  refresh();
+</script>
+</body>
+</html>
